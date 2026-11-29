@@ -33,7 +33,7 @@ grant execute on function public.karasup_is_admin() to authenticated;
 drop policy if exists "KARASUP data public product read" on public.karasup_data;
 create policy "KARASUP data public product read" on public.karasup_data
 for select to anon, authenticated
-using (collection = 'products');
+using (collection = 'catalog');
 
 drop policy if exists "KARASUP admin data read" on public.karasup_data;
 create policy "KARASUP admin data read" on public.karasup_data
