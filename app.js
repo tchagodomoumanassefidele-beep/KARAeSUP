@@ -124,21 +124,47 @@ function toast(msg){ const t = $("#toast"); t.textContent = msg; t.hidden = fals
 
 /* ---------- Stockage : base partagée si disponible, sinon navigateur ---------- */
 const Store = {
-  mode:"local", db:null, ready:false, listeners:{}, uid:null,
+  mode:"local", db:null, ready:false, listeners:{}, uid:null, supabase:null, sbSub:null,
   async init(){
-    try{ if(window.claude && window.claude.use){ this.db = await window.claude.use("db"); } }catch(e){ this.db = null; }
-    this.mode = this.db ? "cloud" : "local"; this.ready = true;
+    try {
+      const cfg=window.KARASUP_SUPABASE;
+      if(cfg && cfg.url && cfg.publishableKey && cfg.publishableKey.startsWith("sb_publishable_") && window.supabase){
+        this.supabase=window.supabase.createClient(cfg.url,cfg.publishableKey);
+        this.mode="supabase";
+      } else { this.mode="local"; }
+    } catch(e){ this.supabase=null; this.mode="local"; }
+    this.ready=true;
   },
   _all(c){ return store.get("karasup-db-"+c, {}); },
   watch(c, cb){
-    if(this.db){
-      return this.db.collection(c).onSnapshot(
-        s => cb(s.docs.map(d => Object.assign({id:d.id}, d.data()))),
-        e => cb(null, e));
+    if(c==="catalog" && this.supabase){
+      let active=true;
+      const load=async()=>{try{const {data,error}=await this.supabase.from("karasup_data").select("item_id,payload").eq("collection","catalog"); if(error)throw error; if(active)cb((data||[]).map(r=>Object.assign({id:r.item_id},r.payload)));}catch(e){if(active)cb(null,e);}};
+      load();
+      const sub=this.supabase.channel("karasup-catalog-live").on("postgres_changes",{event:"*",schema:"public",table:"karasup_data",filter:"collection=eq.catalog"},()=>load()).subscribe();
+      return ()=>{active=false;this.supabase.removeChannel(sub);};
     }
-    const fire = () => cb(Object.keys(this._all(c)).map(id => Object.assign({id}, this._all(c)[id])));
-    (this.listeners[c] = this.listeners[c] || []).push(fire); fire();
-    return () => {};
+    const fire=()=>cb(Object.keys(this._all(c)).map(id=>Object.assign({id},this._all(c)[id])));
+    (this.listeners[c]=this.listeners[c]||[]).push(fire);fire();return ()=>{};
+  },
+  async set(c,id,data){
+    data=clean(data);
+    if(c==="catalog" && this.supabase){
+      const payload=Object.assign({},data);delete payload.id;
+      const {error}=await this.supabase.from("karasup_data").upsert({collection:"catalog",item_id:id,payload,updated_at:new Date().toISOString()},{onConflict:"collection,item_id"});
+      if(error)throw error; return;
+    }
+    const o=this._all(c);o[id]=data;store.set("karasup-db-"+c,o);(this.listeners[c]||[]).forEach(f=>f());
+  },
+  async del(c,id){
+    if(c==="catalog" && this.supabase){const {error}=await this.supabase.from("karasup_data").delete().eq("collection","catalog").eq("item_id",id);if(error)throw error;return;}
+    const o=this._all(c);delete o[id];store.set("karasup-db-"+c,o);(this.listeners[c]||[]).forEach(f=>f());
+  },
+  async get(c,id){
+    if(c==="catalog" && this.supabase){const {data,error}=await this.supabase.from("karasup_data").select("payload").eq("collection","catalog").eq("item_id",id).maybeSingle();if(error)throw error;return data?Object.assign({id},data.payload):null;}
+    const v=this._all(c)[id];return v?Object.assign({id},v):null;
+  }
+};
   },
   async set(c, id, data){
     data = clean(data);
@@ -172,6 +198,7 @@ let adminTab = "commandes", orderFilter = "actives", adminDirty = false, lastVie
 let modalId = null, modalTab = "photo";
 
 const photoOf = (p, o) => {
+  if(o.photoUrl) return o.photoUrl;
   if(o.photoId) return "/_blob/" + o.photoId;
   if(o.photoData) return o.photoData;
   if(Store.ready && Store.mode === "local" && CONFIG.dossierImages) return CONFIG.dossierImages + p.slug + ".jpg";
@@ -696,17 +723,20 @@ const blobToData = b => new Promise((res, rej) => { const f = new FileReader(); 
 async function uploadPhoto(id, file){
   try{
     toast("Envoi de la photo...");
-    const blob = await resizeImage(file, Store.mode === "cloud" ? 1000 : 640);
-    if(Store.mode === "cloud"){
-      const A = await window.claude.use("assets");
-      if(!A){ toast("Seuls les éditeurs peuvent ajouter des photos."); return; }
-      const r = await A.upload(blob, {type:"image/jpeg"});
-      await saveCatalog(id, {photoId:r.id, photoData:null});
+    const blob=await resizeImage(file, Store.supabase?1000:640);
+    if(Store.supabase){
+      const session=await Store.supabase.auth.getSession();
+      if(!session.data.session){toast("Connectez-vous à Supabase pour modifier les photos.");return;}
+      const path=id+"-"+Date.now()+".jpg";
+      const {error}=await Store.supabase.storage.from("karasup-images").upload(path,blob,{contentType:"image/jpeg",upsert:true});
+      if(error)throw error;
+      const {data}=Store.supabase.storage.from("karasup-images").getPublicUrl(path);
+      await saveCatalog(id,{photoUrl:data.publicUrl,photoId:null,photoData:null});
     } else {
-      await saveCatalog(id, {photoData:await blobToData(blob), photoId:null});
+      await saveCatalog(id,{photoData:await blobToData(blob),photoId:null,photoUrl:null});
     }
     toast("Photo enregistrée.");
-  }catch(e){ toast("La photo n'a pas pu être enregistrée."); }
+  }catch(e){console.error(e);toast("La photo n'a pas pu être enregistrée. Vérifiez la connexion et les droits.");}
 }
 
 function adminStats(){
@@ -1182,13 +1212,13 @@ renderChips(); renderGeo(); renderAll(); route();
 
 (async function boot(){
   await Store.init();
-  if(Store.mode === "cloud"){
-    try{
-      userNS = await window.claude.use("user");
-      if(userNS){ staff = !!(await userNS.canEdit()); Store.uid = await userNS.id(); }
-      const A = await window.claude.use("assets"); photoOk = !!A;
-    }catch(e){}
-  } else { staff = true; photoOk = true; Store.uid = "local"; }
+  if(Store.supabase){
+    const {data}=await Store.supabase.auth.getSession();
+    staff=!!data.session; photoOk=staff; Store.uid=data.session?.user?.id||null;
+    Store.supabase.auth.onAuthStateChange((_event,session)=>{staff=!!session;photoOk=staff;Store.uid=session?.user?.id||null;refresh();});
+  } else if(Store.mode === "cloud"){
+    try{ userNS=await window.claude.use("user");if(userNS){staff=!!(await userNS.canEdit());Store.uid=await userNS.id();}const A=await window.claude.use("assets");photoOk=!!A;}catch(e){}
+  } else { staff=true;photoOk=true;Store.uid="local"; }
   booted = true;
   const refresh = () => { renderAll(); scheduleAdmin(); scheduleVendor(); scheduleDriver(); };
   function ensureOrders(){
