@@ -3,5 +3,5 @@
 // NEVER put a Supabase secret/service-role key in this file.
 window.KARASUP_SUPABASE = {
   url: "https://fcopxbjqynihuxfjpnea.supabase.co",
-  publishableKey: "REPLACE_WITH_YOUR_sb_publishable_KEY"
+  publishableKey: "sb_publishable_GL8hxGk0Ix8CHlSnpDtNRg_KOlwSUJM"
 };
