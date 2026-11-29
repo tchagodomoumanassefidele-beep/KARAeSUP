@@ -68,3 +68,8 @@ with check (bucket_id = 'karasup-images' and public.karasup_is_admin());
 drop policy if exists "KARASUP admin image delete" on storage.objects;
 create policy "KARASUP admin image delete" on storage.objects
 for delete to authenticated using (bucket_id = 'karasup-images' and public.karasup_is_admin());
+
+-- Required SQL privileges (RLS still restricts actual rows)
+GRANT SELECT ON public.karasup_data TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.karasup_data TO authenticated;
+GRANT SELECT ON public.karasup_admins TO authenticated;
