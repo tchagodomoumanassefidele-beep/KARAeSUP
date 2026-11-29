@@ -165,24 +165,6 @@ const Store = {
     const v=this._all(c)[id];return v?Object.assign({id},v):null;
   }
 };
-  },
-  async set(c, id, data){
-    data = clean(data);
-    if(this.db){ return this.db.doc(c+"/"+id).set(data); }
-    const o = this._all(c); o[id] = data; store.set("karasup-db-"+c, o);
-    (this.listeners[c] || []).forEach(f => f());
-  },
-  async del(c, id){
-    if(this.db){ return this.db.doc(c+"/"+id).delete(); }
-    const o = this._all(c); delete o[id]; store.set("karasup-db-"+c, o);
-    (this.listeners[c] || []).forEach(f => f());
-  },
-  async get(c, id){
-    if(this.db){ const s = await this.db.doc(c+"/"+id).get(); return s.exists ? Object.assign({id}, s.data()) : null; }
-    const v = this._all(c)[id]; return v ? Object.assign({id}, v) : null;
-  }
-};
-
 /* ---------- État ---------- */
 let catalog = {}, orders = [], drivers = [];
 let shops = {}, approved = {}, shopItems = {}, shopUnsub = {}, tracks = {}, myJobs = [], jobsSeen = null;
