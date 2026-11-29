@@ -815,6 +815,9 @@ const armed = {};
 function renderAdmin(){
   adminDirty = false;
   const v = $("#view-gestion");
+  if(Store.supabase && !staff){
+    v.innerHTML='<h1>Gestion</h1><p class="lead">Connexion administrateur KARASUP.</p><div class="panel"><label class="l" for="sbEmail">Adresse e-mail</label><input id="sbEmail" type="email" autocomplete="username" style="max-width:24rem"><label class="l" for="sbPassword" style="margin-top:.7rem">Mot de passe</label><input id="sbPassword" type="password" autocomplete="current-password" style="max-width:24rem"><p class="err" id="sbLoginErr"></p><button class="btn" data-act="sblogin" style="margin-top:.7rem">Se connecter</button><button class="ghost" data-act="sbreset" style="margin-top:.7rem">Mot de passe oublié</button></div>';return;
+  }
   if(Store.mode === "local" && !pinOk){
     v.innerHTML = '<h1>Gestion</h1><p class="lead">Espace réservé à l\'équipe KARASUP.</p><div class="panel"><div class="field"><label class="l" for="pinInput">Code d\'accès</label><input id="pinInput" type="text" inputmode="numeric" autocomplete="off" style="max-width:12rem"><p class="err" id="pinErr"></p></div><button type="button" class="btn" data-act="pinok" style="margin-top:.7rem">Entrer</button></div>';
     return;
@@ -1171,6 +1174,9 @@ document.addEventListener("click", e => {
   else if(act === "track") doTrack();
   else if(act === "tab"){ adminTab = b.dataset.tab; renderAdmin(); }
   else if(act === "filter"){ orderFilter = b.dataset.f; renderAdmin(); }
+  else if(act === "sblogin"){ (async()=>{const email=$("#sbEmail").value.trim(),password=$("#sbPassword").value;const {data,error}=await Store.supabase.auth.signInWithPassword({email,password});if(error){$("#sbLoginErr").textContent="Connexion refusée : vérifiez vos identifiants.";return;}staff=true;Store.uid=data.user.id;photoOk=true;renderAdmin();})();}
+  else if(act === "sbreset"){ (async()=>{const email=$("#sbEmail").value.trim();if(!email){$("#sbLoginErr").textContent="Saisissez votre e-mail pour recevoir le lien.";return;}const {error}=await Store.supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin});$("#sbLoginErr").textContent=error?"Envoi impossible. Vérifiez l'adresse.":"Lien de récupération envoyé si le compte existe.";})(); }
+  else if(act === "sblogout"){ Store.supabase.auth.signOut().then(()=>{staff=false;photoOk=false;renderAdmin();}); }
   else if(act === "pinok"){ if($("#pinInput").value.trim() === CONFIG.pinGestion){ pinOk = true; try{ sessionStorage.setItem("karasup-pin","1"); }catch(x){} renderAdmin(); } else $("#pinErr").textContent = "Code incorrect."; }
   else if(act === "drvadd"){
     const name = $("#drvName").value.trim(), phone = $("#drvPhone").value.trim();
