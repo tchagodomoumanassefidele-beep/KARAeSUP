@@ -286,8 +286,8 @@ function validate(){
   return firstBad;
 }
 function showStatus(html){ const s = $("#status"); s.innerHTML = html; s.hidden = false; }
-/* Valide le formulaire, fixe le code et enregistre la commande. Retourne false si le formulaire est incomplet. */
-function commit(){
+/* Valide le formulaire, puis attend l'enregistrement de la commande et du suivi. */
+async function commit(){
   if(!count()) return false;
   syncForm();
   const bad = validate();
@@ -295,11 +295,16 @@ function commit(){
   if(!session.code) session.code = newCode();
   refreshLink();
   if(!session.saved){
-    session.saved = true;
     const o = buildOrder();
-    store.set("karasup-last", o.code);
-    Store.set("orders", o.code, o).catch(() => {});
-    Store.set("tracking", o.code, {id:o.code,status:"nouvelle",driver:"",mode:o.mode,ts:o.ts}).catch(() => {});
+    try{
+      await Store.set("orders", o.code, o);
+      await Store.set("tracking", o.code, {id:o.code,status:"nouvelle",driver:"",mode:o.mode,ts:o.ts});
+      store.set("karasup-last", o.code);
+      session.saved = true;
+    }catch(e){
+      toast("Enregistrement impossible. Vérifiez votre connexion ou réessayez.");
+      return false;
+    }
   }
   return true;
 }
@@ -408,7 +413,7 @@ function closeCart(){
   if(lastFocus && lastFocus.focus) lastFocus.focus();
 }
 async function copyMsg(){
-  if(!commit()) return;
+  if(!await commit()) return;
   try{ await navigator.clipboard.writeText(buildMessage()); showStatus("Message copié. Collez-le dans WhatsApp au " + esc(CONFIG.whatsappAffiche) + ". Code de suivi : <b>" + esc(session.code) + "</b>."); }
   catch(e){ showStatus("La copie n'a pas fonctionné. Utilisez le bouton Commander sur WhatsApp."); }
 }
@@ -1188,9 +1193,11 @@ $("#orderForm").addEventListener("input", syncForm);
 $("#orderForm").addEventListener("change", syncForm);
 $("#orderForm").addEventListener("submit", e => e.preventDefault());
 $("#trackForm").addEventListener("submit", e => { e.preventDefault(); doTrack(); });
-$("#waLink").addEventListener("click", e => {
-  if(!commit()){ e.preventDefault(); return; }
+$("#waLink").addEventListener("click", async e => {
+  e.preventDefault();
+  if(!await commit()) return;
   showStatus("WhatsApp s'ouvre avec votre commande. Envoyez le message pour la valider. Code de suivi : <b>" + esc(session.code) + "</b>.");
+  window.location.href = $("#waLink").href;
 });
 
 /* ---------- Démarrage ---------- */
