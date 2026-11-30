@@ -254,8 +254,7 @@ function buildMessage(){
     L.push(est ? "Distance estimée : " + est.km + " km. Frais de livraison estimés : " + money(est.fee) + " (à confirmer)" : "Frais de livraison : à confirmer");
   }
   if(client.note.trim()){ L.push(""); L.push("Précision : " + client.note.trim()); }
-  return L.join("
-");
+  return L.join("\n");
 }
 function renderFee(){
   const el = $("#feeNote"); if(!el) return;
@@ -652,8 +651,7 @@ function driverMsg(o){
   L.push("Articles : " + (o.items || []).map(i => i.q + " x " + i.name + (i.shopName ? " [" + i.shopName + "]" : "")).join(", "));
   if(validGeo(o.geo)) L.push("Navigation Google Maps : " + navUrl(o.geo));
   L.push("Merci de partager votre position en direct sur WhatsApp pendant la course.");
-  return L.join("
-");
+  return L.join("\n");
 }
 /* Commandes avec le statut le plus récent (le livreur peut marquer "livrée" depuis son espace) */
 function ordersEff(){
