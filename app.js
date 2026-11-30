@@ -254,7 +254,8 @@ function buildMessage(){
     L.push(est ? "Distance estimée : " + est.km + " km. Frais de livraison estimés : " + money(est.fee) + " (à confirmer)" : "Frais de livraison : à confirmer");
   }
   if(client.note.trim()){ L.push(""); L.push("Précision : " + client.note.trim()); }
-  return L.join("\n");
+  return L.join("
+");
 }
 function renderFee(){
   const el = $("#feeNote"); if(!el) return;
@@ -651,7 +652,8 @@ function driverMsg(o){
   L.push("Articles : " + (o.items || []).map(i => i.q + " x " + i.name + (i.shopName ? " [" + i.shopName + "]" : "")).join(", "));
   if(validGeo(o.geo)) L.push("Navigation Google Maps : " + navUrl(o.geo));
   L.push("Merci de partager votre position en direct sur WhatsApp pendant la course.");
-  return L.join("\n");
+  return L.join("
+");
 }
 /* Commandes avec le statut le plus récent (le livreur peut marquer "livrée" depuis son espace) */
 function ordersEff(){
@@ -806,14 +808,17 @@ function renderAdmin(){
     v.innerHTML = '<h1>Gestion</h1><p class="lead">Espace réservé à l\'équipe KARASUP.</p><div class="panel"><div class="field"><label class="l" for="pinInput">Code d\'accès</label><input id="pinInput" type="text" inputmode="numeric" autocomplete="off" style="max-width:12rem"><p class="err" id="pinErr"></p></div><button type="button" class="btn" data-act="pinok" style="margin-top:.7rem">Entrer</button></div>';
     return;
   }
-  const accountPanel = Store.supabase && staff ? '<div class="panel" style="margin:1rem 0"><h2>Compte administrateur</h2><p>Connecté : '+esc(Store.supabase.auth.getUser ? (Store.uid || 'administrateur') : 'administrateur')+'</p><label class="l" for="sbNewPassword">Changer le mot de passe</label><input id="sbNewPassword" type="password" autocomplete="new-password" placeholder="Nouveau mot de passe (12 caractères minimum)" style="max-width:24rem"><p class="err" id="sbPwdErr"></p><button class="btn" data-act="sbchangepwd">Enregistrer le nouveau mot de passe</button><button class="ghost" data-act="sblogout" style="margin-left:.5rem">Déconnexion</button></div>' : '';\n  const s = adminStats();\n  const pending = Object.keys(shops).filter(u => !approved[u]).length;
+  const accountPanel = Store.supabase && staff ? '<div class="panel" style="margin:1rem 0"><h2>Compte administrateur</h2><p>Connecté : '+esc(Store.supabase.auth.getUser ? (Store.uid || 'administrateur') : 'administrateur')+'</p><label class="l" for="sbNewPassword">Changer le mot de passe</label><input id="sbNewPassword" type="password" autocomplete="new-password" placeholder="Nouveau mot de passe (12 caractères minimum)" style="max-width:24rem"><p class="err" id="sbPwdErr"></p><button class="btn" data-act="sbchangepwd">Enregistrer le nouveau mot de passe</button><button class="ghost" data-act="sblogout" style="margin-left:.5rem">Déconnexion</button></div>' : '';
+  const s = adminStats();
+  const pending = Object.keys(shops).filter(u => !approved[u]).length;
   const tabs = [["commandes","Commandes"],["livreurs","Livreurs"],["boutiques","Boutiques"],["produits","Produits KARASUP"]]
     .map(t => '<button type="button" class="chip" data-act="tab" data-tab="'+t[0]+'" aria-pressed="'+(adminTab===t[0])+'">'+t[1]+(t[0]==="commandes"&&s.nouvelles?' ('+s.nouvelles+')':'')+(t[0]==="boutiques"&&pending?' ('+pending+')':'')+'</button>').join("");
   v.innerHTML = '<h1>Gestion</h1>' +
     '<p class="sync">' + (Store.mode === "cloud"
       ? (syncErr ? 'Synchronisation interrompue, données possiblement non à jour.' : 'Données partagées en direct entre les membres de l\'équipe.')
       : 'Mode local : les données sont enregistrées dans ce navigateur uniquement.') + '</p>' +
-    accountPanel +\n    '<div class="stats"><div class="stat hot"><b>'+s.nouvelles+'</b><span>Nouvelles commandes</span></div><div class="stat"><b>'+s.cours+'</b><span>En cours</span></div><div class="stat"><b>'+s.jour+'</b><span>Commandes aujourd\'hui</span></div><div class="stat"><b>'+money(s.ca)+'</b><span>Montant du jour</span></div></div>' +
+    accountPanel +
+    '<div class="stats"><div class="stat hot"><b>'+s.nouvelles+'</b><span>Nouvelles commandes</span></div><div class="stat"><b>'+s.cours+'</b><span>En cours</span></div><div class="stat"><b>'+s.jour+'</b><span>Commandes aujourd\'hui</span></div><div class="stat"><b>'+money(s.ca)+'</b><span>Montant du jour</span></div></div>' +
     '<div class="tabs">'+tabs+'</div>' +
     (adminTab === "commandes" ? alertsHtml() + ordersHtml() : adminTab === "livreurs" ? driversHtml() : adminTab === "boutiques" ? shopsHtml() : productsHtml());
   fillNames();
