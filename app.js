@@ -711,6 +711,8 @@ function resizeImage(file, max){
 const blobToData = b => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(f.result); f.onerror = rej; f.readAsDataURL(b); });
 async function uploadPhoto(id, file){
   try{
+    if(!file || !file.type || !file.type.startsWith("image/")){ toast("Choisissez un fichier image valide."); return; }
+    if(file.size > 10 * 1024 * 1024){ toast("La photo doit faire 10 Mo maximum."); return; }
     toast("Envoi de la photo...");
     const blob=await resizeImage(file, Store.supabase?1000:640);
     if(Store.supabase){
