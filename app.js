@@ -812,8 +812,8 @@ function renderAdmin(){
   const tabs = [["commandes","Commandes"],["livreurs","Livreurs"],["boutiques","Boutiques"],["produits","Produits KARASUP"]]
     .map(t => '<button type="button" class="chip" data-act="tab" data-tab="'+t[0]+'" aria-pressed="'+(adminTab===t[0])+'">'+t[1]+(t[0]==="commandes"&&s.nouvelles?' ('+s.nouvelles+')':'')+(t[0]==="boutiques"&&pending?' ('+pending+')':'')+'</button>').join("");
   v.innerHTML = '<h1>Gestion</h1>' +
-    '<p class="sync">' + (Store.mode === "cloud"
-      ? (syncErr ? 'Synchronisation interrompue, données possiblement non à jour.' : 'Données partagées en direct entre les membres de l\'équipe.')
+    '<p class="sync">' + (Store.supabase
+      ? (syncErr ? 'Connexion Supabase : erreur de synchronisation du catalogue.' : 'Catalogue synchronisé via Supabase. Commandes, livreurs et suivi restent stockés localement dans ce navigateur.')
       : 'Mode local : les données sont enregistrées dans ce navigateur uniquement.') + '</p>' +
     accountPanel +
     '<div class="stats"><div class="stat hot"><b>'+s.nouvelles+'</b><span>Nouvelles commandes</span></div><div class="stat"><b>'+s.cours+'</b><span>En cours</span></div><div class="stat"><b>'+s.jour+'</b><span>Commandes aujourd\'hui</span></div><div class="stat"><b>'+money(s.ca)+'</b><span>Montant du jour</span></div></div>' +
