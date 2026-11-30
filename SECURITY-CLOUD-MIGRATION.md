@@ -21,3 +21,19 @@
 --
 -- Ce fichier est une note de conception, volontairement sans commandes SQL
 -- exécutables, car les règles et RPC doivent être adaptées et testées ensemble.
+
+
+## Checklist avant migration
+
+- [ ] Confirmer que les commandes client ne sont pas lisibles par un rôle public (anon).
+- [ ] Concevoir une RPC de création de commande avec validation des champs et limitation anti-abus.
+- [ ] Concevoir une RPC de suivi par code opaque, qui ne renvoie ni téléphone, ni adresse, ni GPS, ni note.
+- [ ] Restreindre les lectures et modifications administratives par UID authentifié.
+- [ ] Revoir l'authentification et les permissions livreurs avant de synchroniser leurs courses.
+- [ ] Tester avec deux appareils et trois rôles distincts (client anonyme, admin, livreur).
+- [ ] Sauvegarder les données locales et définir une procédure de retour arrière.
+- [ ] Migrer uniquement après validation des politiques RLS et des fonctions SQL.
+
+## État actuel
+
+Cette migration n'est pas réalisée. Les commandes, le suivi et les données livreurs ne sont pas partagés par Supabase dans la version actuelle du code. Ne pas annoncer la gestion cloud multi-appareils comme opérationnelle tant que la migration et les tests ne sont pas terminés.
