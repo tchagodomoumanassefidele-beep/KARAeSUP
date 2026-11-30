@@ -6,7 +6,6 @@ const CONFIG = {
   indicatif: "228",                     // ajouté aux numéros à 8 chiffres
   devise: "FCFA",
   dossierImages: "images/",             // photos hébergées avec le site : images/<slug>.jpg (ex. images/tomates.jpg)
-  pinGestion: "1234",                   // code de l'espace gestion en mode local (protection légère, à changer)
   boutique: {nom:"KARASUP", lat:6.1725, lng:1.2314},   // position de départ des livraisons (exemple : centre de Lomé, à remplacer)
   frais: {actif:true, base:500, parKm:150, coef:1.3},  // estimation : base + km x tarif, distance à vol d'oiseau x coef (exemple à ajuster)
   carteIntegree: false                  // true : affiche une carte Google intégrée (fonctionne sur votre hébergement, pas dans l'aperçu Claude)
@@ -809,8 +808,8 @@ function renderAdmin(){
   if(Store.supabase && !staff){
     v.innerHTML='<h1>Gestion</h1><p class="lead">Connexion administrateur KARASUP.</p><div class="panel"><label class="l" for="sbEmail">Adresse e-mail</label><input id="sbEmail" type="email" autocomplete="username" style="max-width:24rem"><label class="l" for="sbPassword" style="margin-top:.7rem">Mot de passe</label><input id="sbPassword" type="password" autocomplete="current-password" style="max-width:24rem"><p class="err" id="sbLoginErr"></p><button class="btn" data-act="sblogin" style="margin-top:.7rem">Se connecter</button><button class="ghost" data-act="sbreset" style="margin-top:.7rem">Mot de passe oublié</button></div>';return;
   }
-  if(Store.mode === "local" && !pinOk){
-    v.innerHTML = '<h1>Gestion</h1><p class="lead">Espace réservé à l\'équipe KARASUP.</p><div class="panel"><div class="field"><label class="l" for="pinInput">Code d\'accès</label><input id="pinInput" type="text" inputmode="numeric" autocomplete="off" style="max-width:12rem"><p class="err" id="pinErr"></p></div><button type="button" class="btn" data-act="pinok" style="margin-top:.7rem">Entrer</button></div>';
+  if(Store.mode === "local"){
+    v.innerHTML = '<h1>Gestion</h1><div class="panel"><p><b>Gestion désactivée en mode local.</b></p><p>La connexion sécurisée Supabase est indisponible. Rechargez le site et vérifiez la configuration et la connexion avant de gérer les commandes ou les produits.</p></div>';
     return;
   }
   const accountPanel = Store.supabase && staff ? '<div class="panel" style="margin:1rem 0"><h2>Compte administrateur</h2><p>Connecté : '+esc(Store.supabase.auth.getUser ? (Store.uid || 'administrateur') : 'administrateur')+'</p><label class="l" for="sbNewPassword">Changer le mot de passe</label><input id="sbNewPassword" type="password" autocomplete="new-password" placeholder="Nouveau mot de passe (12 caractères minimum)" style="max-width:24rem"><p class="err" id="sbPwdErr"></p><button class="btn" data-act="sbchangepwd">Enregistrer le nouveau mot de passe</button><button class="ghost" data-act="sblogout" style="margin-left:.5rem">Déconnexion</button></div>' : '';
@@ -1219,7 +1218,7 @@ renderChips(); renderGeo(); renderAll(); route();
     Store.supabase.auth.onAuthStateChange((_event,session)=>{staff=!!session;photoOk=staff;Store.uid=session?.user?.id||null;refresh();});
   } else if(Store.mode === "cloud"){
     try{ userNS=await window.claude.use("user");if(userNS){staff=!!(await userNS.canEdit());Store.uid=await userNS.id();}const A=await window.claude.use("assets");photoOk=!!A;}catch(e){}
-  } else { staff=true;photoOk=true;Store.uid="local"; }
+  } else { staff=false;photoOk=false;Store.uid=null; }
   booted = true;
   const refresh = () => { renderAll(); scheduleAdmin(); scheduleVendor(); scheduleDriver(); };
   function ensureOrders(){
