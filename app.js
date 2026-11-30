@@ -1119,7 +1119,6 @@ const VIEWS = ["boutique","suivi","vendeur","livreur","gestion"];
 function route(){
   let h = (location.hash || "").slice(1);
   if(VIEWS.indexOf(h) < 0) h = "boutique";
-  if(h === "gestion" && !staff) h = "boutique";
   VIEWS.forEach(v => { $("#view-"+v).hidden = v !== h; });
   document.querySelectorAll("#nav a").forEach(a => a.setAttribute("aria-current", a.dataset.v === h ? "page" : "false"));
   $("#searchBox").hidden = h !== "boutique";
