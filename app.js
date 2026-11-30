@@ -804,15 +804,14 @@ function renderAdmin(){
     v.innerHTML = '<h1>Gestion</h1><p class="lead">Espace réservé à l\'équipe KARASUP.</p><div class="panel"><div class="field"><label class="l" for="pinInput">Code d\'accès</label><input id="pinInput" type="text" inputmode="numeric" autocomplete="off" style="max-width:12rem"><p class="err" id="pinErr"></p></div><button type="button" class="btn" data-act="pinok" style="margin-top:.7rem">Entrer</button></div>';
     return;
   }
-  const s = adminStats();
-  const pending = Object.keys(shops).filter(u => !approved[u]).length;
+  const accountPanel = Store.supabase && staff ? '<div class="panel" style="margin:1rem 0"><h2>Compte administrateur</h2><p>Connecté : '+esc(Store.supabase.auth.getUser ? (Store.uid || 'administrateur') : 'administrateur')+'</p><label class="l" for="sbNewPassword">Changer le mot de passe</label><input id="sbNewPassword" type="password" autocomplete="new-password" placeholder="Nouveau mot de passe (12 caractères minimum)" style="max-width:24rem"><p class="err" id="sbPwdErr"></p><button class="btn" data-act="sbchangepwd">Enregistrer le nouveau mot de passe</button><button class="ghost" data-act="sblogout" style="margin-left:.5rem">Déconnexion</button></div>' : '';\n  const s = adminStats();\n  const pending = Object.keys(shops).filter(u => !approved[u]).length;
   const tabs = [["commandes","Commandes"],["livreurs","Livreurs"],["boutiques","Boutiques"],["produits","Produits KARASUP"]]
     .map(t => '<button type="button" class="chip" data-act="tab" data-tab="'+t[0]+'" aria-pressed="'+(adminTab===t[0])+'">'+t[1]+(t[0]==="commandes"&&s.nouvelles?' ('+s.nouvelles+')':'')+(t[0]==="boutiques"&&pending?' ('+pending+')':'')+'</button>').join("");
   v.innerHTML = '<h1>Gestion</h1>' +
     '<p class="sync">' + (Store.mode === "cloud"
       ? (syncErr ? 'Synchronisation interrompue, données possiblement non à jour.' : 'Données partagées en direct entre les membres de l\'équipe.')
       : 'Mode local : les données sont enregistrées dans ce navigateur uniquement.') + '</p>' +
-    '<div class="stats"><div class="stat hot"><b>'+s.nouvelles+'</b><span>Nouvelles commandes</span></div><div class="stat"><b>'+s.cours+'</b><span>En cours</span></div><div class="stat"><b>'+s.jour+'</b><span>Commandes aujourd\'hui</span></div><div class="stat"><b>'+money(s.ca)+'</b><span>Montant du jour</span></div></div>' +
+    accountPanel +\n    '<div class="stats"><div class="stat hot"><b>'+s.nouvelles+'</b><span>Nouvelles commandes</span></div><div class="stat"><b>'+s.cours+'</b><span>En cours</span></div><div class="stat"><b>'+s.jour+'</b><span>Commandes aujourd\'hui</span></div><div class="stat"><b>'+money(s.ca)+'</b><span>Montant du jour</span></div></div>' +
     '<div class="tabs">'+tabs+'</div>' +
     (adminTab === "commandes" ? alertsHtml() + ordersHtml() : adminTab === "livreurs" ? driversHtml() : adminTab === "boutiques" ? shopsHtml() : productsHtml());
   fillNames();
@@ -1158,7 +1157,7 @@ document.addEventListener("click", e => {
   else if(act === "filter"){ orderFilter = b.dataset.f; renderAdmin(); }
   else if(act === "sblogin"){ (async()=>{const email=$("#sbEmail").value.trim(),password=$("#sbPassword").value;const {data,error}=await Store.supabase.auth.signInWithPassword({email,password});if(error){$("#sbLoginErr").textContent="Connexion refusée : vérifiez vos identifiants.";return;}staff=true;Store.uid=data.user.id;photoOk=true;renderAdmin();})();}
   else if(act === "sbreset"){ (async()=>{const email=$("#sbEmail").value.trim();if(!email){$("#sbLoginErr").textContent="Saisissez votre e-mail pour recevoir le lien.";return;}const {error}=await Store.supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin});$("#sbLoginErr").textContent=error?"Envoi impossible. Vérifiez l'adresse.":"Lien de récupération envoyé si le compte existe.";})(); }
-  else if(act === "sblogout"){ Store.supabase.auth.signOut().then(()=>{staff=false;photoOk=false;renderAdmin();}); }
+  else if(act === "sbchangepwd"){ (async()=>{const pwd=$("#sbNewPassword").value;if(pwd.length<12){$("#sbPwdErr").textContent="Choisissez au moins 12 caractères.";return;}const {error}=await Store.supabase.auth.updateUser({password:pwd});$("#sbPwdErr").textContent=error?"Modification impossible. Réessayez.":"Mot de passe modifié.";if(!error)$("#sbNewPassword").value="";})(); }\n  else if(act === "sblogout"){ Store.supabase.auth.signOut().then(()=>{staff=false;photoOk=false;Store.uid=null;renderAdmin();}); }
   else if(act === "pinok"){ if($("#pinInput").value.trim() === CONFIG.pinGestion){ pinOk = true; try{ sessionStorage.setItem("karasup-pin","1"); }catch(x){} renderAdmin(); } else $("#pinErr").textContent = "Code incorrect."; }
   else if(act === "drvadd"){
     const name = $("#drvName").value.trim(), phone = $("#drvPhone").value.trim();
