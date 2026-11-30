@@ -343,7 +343,9 @@ function renderChips(){
 }
 function renderGrid(){
   const q = norm(query.trim());
-  const items = allProds().filter(p => (activeCat==="Tout" || p.cat===activeCat) && (!q || norm(p.name+" "+p.cat+" "+(p.shopName || "")).includes(q)));
+  let items;
+  try { items = allProds(); } catch(err) { console.error("KARASUP catalog:",err); items = PRODUCTS.map(p=>Object.assign({},p)); }
+  items = items.filter(p => (activeCat==="Tout" || p.cat===activeCat) && (!q || norm(p.name+" "+p.cat+" "+(p.shopName || "")).includes(q)));
   $("#listTitle").textContent = activeCat === "Tout" ? "Tous les produits" : activeCat;
   $("#listCount").textContent = items.length + (items.length>1 ? " produits" : " produit");
   if(!items.length){
