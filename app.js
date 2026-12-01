@@ -286,7 +286,7 @@ function validate(){
 }
 function showStatus(html){ const s = $("#status"); s.innerHTML = html; s.hidden = false; }
 /* Valide le formulaire, puis attend l'enregistrement de la commande et du suivi. */
-async function commit(){
+async async function commit(){
   if(!count()) return false;
   syncForm();
   const bad = validate();
@@ -618,7 +618,7 @@ function timelineHtml(status, mode){
   const steps = STATUS.slice(0,5), idx = steps.findIndex(s => s.k === status);
   return '<ol class="tl">' + steps.map((s,i) => '<li class="'+(i<idx?'done':i===idx?'now':'')+'"><span class="dot"></span>'+esc(stLabel(s.k,mode))+'</li>').join("") + '</ol>';
 }
-async function doTrack(){
+async async function doTrack(){
   let code = $("#trackCode").value.trim().toUpperCase();
   const out = $("#trackOut");
   if(!code){ out.innerHTML = '<p class="err">Saisissez le code de votre commande.</p>'; return; }
