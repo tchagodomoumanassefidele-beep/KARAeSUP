@@ -64,3 +64,10 @@ Cette migration n'est pas réalisée. Les commandes, le suivi et les données li
 - Les erreurs de synchronisation sont visibles et les modifications ne sont pas annoncées comme enregistrées tant qu'elles ne le sont pas.
 
 **Aucun changement de fonctionnement n'est appliqué au site par cette note.** Les scripts SQL et modifications de code seront livrés ensemble après revue des règles de confidentialité.
+
+
+## Point de vigilance supplémentaire : codes de suivi
+
+Le code actuellement généré par le site est de 5 caractères après le préfixe KS-. Avant d'autoriser une recherche publique de commandes dans une base cloud, le code devra être remplacé par un identifiant plus long, imprévisible et résistant aux tentatives répétées. Le suivi public devra utiliser une fonction serveur qui ne retourne qu'une projection minimale; il ne devra pas permettre d'énumérer les commandes.
+
+La prochaine modification de code devra être coordonnée avec le SQL (création de commande, publication du suivi, mise à jour du statut et gestion admin). Ne pas exposer de données client via une table publique ou un canal Realtime général.
