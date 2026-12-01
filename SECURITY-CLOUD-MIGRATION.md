@@ -37,3 +37,30 @@
 ## État actuel
 
 Cette migration n'est pas réalisée. Les commandes, le suivi et les données livreurs ne sont pas partagés par Supabase dans la version actuelle du code. Ne pas annoncer la gestion cloud multi-appareils comme opérationnelle tant que la migration et les tests ne sont pas terminés.
+
+
+## Plan technique détaillé (migration en étapes)
+
+### A. Modèle de données envisagé
+- `karasup_orders_private`: données complètes de commande (client, adresse, téléphone, articles, paiement, statut, historique, GPS); accès réservé à l'administrateur.
+- `karasup_tracking_public`: projection minimale et séparée pour le suivi public (code opaque, statut, mode, dates, nom de livreur seulement si nécessaire). Ne pas copier les coordonnées, adresse, téléphone ou notes.
+- `karasup_driver_jobs`: affectations des livreurs, accessible uniquement au compte livreur autorisé et à l'administrateur.
+- `karasup_data`: continuer à l'utiliser pour catalogue et données administratives non sensibles; examiner chaque collection avant de l'y ajouter.
+
+### B. Étapes de réalisation
+1. Créer les tables et fonctions SQL, avec RLS stricte, sans exposer la table privée par SELECT public.
+2. Ajouter dans le code une couche de stockage cloud dédiée et testable, sans changer le comportement de la boutique en une seule fois.
+3. Migrer d'abord les commandes nouvelles, puis le suivi et les affectations livreurs.
+4. Prévoir une migration contrôlée des données locales existantes, sans suppression automatique du navigateur.
+5. Tester les parcours: commande, suivi par code, changement de statut, affectation et livraison terminée, sur plusieurs appareils.
+6. Garder un retour arrière vers la version précédente en cas d'échec.
+
+### C. Tests de sécurité obligatoires
+- Un visiteur anonyme ne peut ni lire la table privée des commandes, ni accéder à des commandes par identifiant deviné.
+- Le suivi public n'affiche que les données expressément autorisées.
+- Un compte non-admin ne peut pas modifier les commandes, les produits ou les affectations.
+- Un livreur ne peut consulter que ses propres affectations.
+- Le site n'utilise jamais une clé Supabase secrète dans le navigateur.
+- Les erreurs de synchronisation sont visibles et les modifications ne sont pas annoncées comme enregistrées tant qu'elles ne le sont pas.
+
+**Aucun changement de fonctionnement n'est appliqué au site par cette note.** Les scripts SQL et modifications de code seront livrés ensemble après revue des règles de confidentialité.
