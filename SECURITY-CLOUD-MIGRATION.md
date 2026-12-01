@@ -71,3 +71,27 @@ Cette migration n'est pas réalisée. Les commandes, le suivi et les données li
 Le code actuellement généré par le site est de 5 caractères après le préfixe KS-. Avant d'autoriser une recherche publique de commandes dans une base cloud, le code devra être remplacé par un identifiant plus long, imprévisible et résistant aux tentatives répétées. Le suivi public devra utiliser une fonction serveur qui ne retourne qu'une projection minimale; il ne devra pas permettre d'énumérer les commandes.
 
 La prochaine modification de code devra être coordonnée avec le SQL (création de commande, publication du suivi, mise à jour du statut et gestion admin). Ne pas exposer de données client via une table publique ou un canal Realtime général.
+
+
+## Prochaine phase : contrats SQL/RPC (préparation, pas encore exécutables)
+
+### Tables privées
+- `karasup_orders_private`: UUID interne, code de suivi unique, données de commande JSONB validées, statut, horodatage.
+- `karasup_tracking_public`: code de suivi, statut, mode (retrait/livraison), horodatage et un libellé de livreur facultatif. Aucun téléphone, adresse, GPS, note, paiement ni détail de panier.
+- `karasup_driver_jobs`: affectation à un utilisateur Auth livreur, commande et état de course. Les droits livreur restent à définir avant activation.
+
+### Fonctions envisagées
+- `karasup_submit_order(payload)`: RPC publique contrôlée. Valider types, champs, tailles, nom, téléphone, adresse, note, articles, quantités, modes. Le serveur recalcule les montants à partir d'un catalogue fiable; il n'accepte pas prix/totaux du navigateur comme vérité. Le serveur génère un code aléatoire long et unique.
+- `karasup_track_order(code)`: recherche exacte, retour d'un objet de suivi minimal. Aucun accès SQL public aux commandes privées ni à la projection.
+- `karasup_admin_list_orders()` et `karasup_admin_update_order(...)`: fonctions réservées à l'UID admin, validation des statuts et journalisation. Pas de mutation directe du navigateur.
+- RPC SECURITY DEFINER uniquement si nécessaire, avec search_path explicite, EXECUTE limité et contrôles d'UID.
+
+### Séquence d'implémentation
+1. Revoir les tarifs et le catalogue côté serveur.
+2. Préparer tables, index, RLS, privilèges, fonctions et tests de permissions.
+3. Adaptation du formulaire pour obtenir le code serveur, puis ouverture WhatsApp; WhatsApp ne vaut pas confirmation de commande ou paiement.
+4. Adaptation de l'administration pour lire les commandes via RPC admin et synchroniser les statuts.
+5. Suivi public minimal, tests sur navigateur anonyme, session admin et appareils séparés.
+6. Affectations livreurs séparées, avec comptes Auth et droits limités.
+
+**Règle de livraison:** aucun basculement cloud des commandes avant que SQL et code client soient prêts ensemble. Cette section est une spécification, pas un script à exécuter.
