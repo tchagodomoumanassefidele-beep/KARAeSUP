@@ -873,6 +873,14 @@ async function renderAccount(message=""){
     v.innerHTML='<h1>Mon compte KARASUP</h1><p class="lead">Créez votre compte pour retrouver votre espace client.</p><div class="account-grid"><form id="signupForm" class="panel account-form"><h2>Créer un compte</h2><label class="l" for="regFirst">Prénom</label><input id="regFirst" required autocomplete="given-name" maxlength="80"><label class="l" for="regLast">Nom</label><input id="regLast" required autocomplete="family-name" maxlength="80"><label class="l" for="regEmail">Email</label><input id="regEmail" type="email" required autocomplete="email" maxlength="254"><label class="l" for="regPhone">Téléphone</label><input id="regPhone" type="tel" required autocomplete="tel" maxlength="30"><label class="l" for="regResidence">Lieu de résidence</label><input id="regResidence" required autocomplete="address-level2" maxlength="160" placeholder="Ville, quartier"><label class="l" for="regPassword">Mot de passe</label><input id="regPassword" type="password" required minlength="10" autocomplete="new-password"><p class="note">10 caractères minimum. Utilisez un mot de passe unique.</p><button class="btn" type="submit">Créer mon compte</button><p id="signupMsg" class="account-message" role="status"></p></form><form id="signinForm" class="panel account-form"><h2>Déjà inscrit ?</h2><label class="l" for="loginEmail">Email</label><input id="loginEmail" type="email" required autocomplete="username"><label class="l" for="loginPassword">Mot de passe</label><input id="loginPassword" type="password" required autocomplete="current-password"><button class="btn" type="submit">Se connecter</button><p id="signinMsg" class="account-message" role="status"></p></form></div>';
   }
 }
+let adminProfilesChannel=null;
+function watchAdminProfiles(){
+  if(!staff||!Store.supabase||adminProfilesChannel)return;
+  adminProfilesChannel=Store.supabase.channel("karasup-admin-new-profiles").on("postgres_changes",{event:"INSERT",schema:"public",table:"profiles"},payload=>{
+    const p=payload.new||{};toast("Nouvelle inscription : "+String(p.first_name||"")+" "+String(p.last_name||""));
+    if(location.hash==="#gestion")loadRegisteredProfiles();
+  }).subscribe();
+}
 async function loadRegisteredProfiles(){
   const target=$("#registeredProfiles");if(!target||!staff||!Store.supabase)return;
   target.innerHTML='<p class="note">Chargement des inscriptions…</p>';
@@ -1316,11 +1324,12 @@ renderChips(); renderGeo(); renderAll(); route();
   if(Store.supabase){
     const {data}=await Store.supabase.auth.getSession();
     staff=!!data.session && data.session.user.id===ADMIN_UID; photoOk=staff; Store.uid=data.session?.user?.id||null;
-    Store.supabase.auth.onAuthStateChange((_event,session)=>{staff=!!session && session.user.id===ADMIN_UID;photoOk=staff;Store.uid=session?.user?.id||null;refresh();if(location.hash==="#compte")renderAccount();});
+    Store.supabase.auth.onAuthStateChange((_event,session)=>{staff=!!session && session.user.id===ADMIN_UID;photoOk=staff;Store.uid=session?.user?.id||null;refresh();if(staff)watchAdminProfiles();if(location.hash==="#compte")renderAccount();});
   } else if(Store.mode === "cloud"){
     try{ userNS=await window.claude.use("user");if(userNS){staff=!!(await userNS.canEdit());Store.uid=await userNS.id();}const A=await window.claude.use("assets");photoOk=!!A;}catch(e){}
   } else { staff=false;photoOk=false;Store.uid=null; }
   booted = true;
+  if(staff)watchAdminProfiles();
   const refresh = () => { renderAll(); scheduleAdmin(); scheduleVendor(); scheduleDriver(); };
   function ensureOrders(){
     if(ordersWatching || !(staff || myShop())) return;
