@@ -155,7 +155,15 @@ const Store = {
   async set(c,id,data){
     data=clean(data);
     if(c==="orders" && this.supabase){
-      if(data.secureId && data.status){const {error}=await this.supabase.rpc("karasup_admin_set_order_status",{p_order_id:data.secureId,p_status:data.status,p_driver_label:data.driverName||null});if(error)throw error;return;}
+      if(data.secureId && data.status){
+        const {error}=await this.supabase.rpc("karasup_admin_set_order_status",{p_order_id:data.secureId,p_status:data.status,p_driver_label:data.driverName||null});
+        if(error)throw error;
+        const {data:list,error:listError}=await this.supabase.rpc("karasup_admin_list_orders");
+        if(listError)throw listError;
+        orders=(list||[]).map(o=>secureOrderToApp(o));
+        scheduleAdmin();scheduleVendor();scheduleDriver();
+        return;
+      }
       throw new Error("Commande cloud non modifiable par cette méthode");
     }
     if(c==="catalog" && this.supabase){
@@ -315,7 +323,11 @@ async function commit(){
   if(!session.saved){
     const o = buildOrder();
     try{
-      if(Store.supabase && o.mode === "Retrait en magasin" && o.items.every(i => /^p[0-9]{2}$/.test(i.id))){
+      if(Store.supabase){
+        if(o.mode !== "Retrait en magasin" || !o.items.every(i => /^p[0-9]{2}$/.test(i.id))){
+          toast("La commande cloud prend provisoirement en charge le retrait en magasin et les produits KARASUP standards. La livraison et les produits des boutiques partenaires seront activés après validation serveur.");
+          return false;
+        }
         const payload={name:o.name,phone:o.phone,mode:o.mode,addr:"",geo:null,pay:o.pay,note:o.note,items:o.items.map(i=>({id:i.id,q:i.q}))};
         const {data,error}=await Store.supabase.rpc("karasup_submit_order",{payload});
         if(error)throw error;
@@ -335,6 +347,7 @@ async function commit(){
       return false;
     }
   }
+  refreshLink();
   return true;
 }
 
@@ -796,7 +809,7 @@ function ordersHtml(){
       '<div><span class="k">Articles</span><ul>'+(o.items||[]).map(i => '<li>'+esc(i.q)+' × '+esc(i.name)+' <span class="unit">('+esc(i.unit)+')</span></li>').join("")+'</ul>' +
       '<p style="margin-top:.4rem"><b>'+money(o.total||0)+'</b></p></div></div>' +
       '<div class="ord-f"><label>Statut<select data-oid="'+esc(o.id)+'" data-f="status">'+sOpts+'</select></label>' +
-      (o.mode === "Retrait en magasin" ? '' : '<label>Livreur<select data-oid="'+esc(o.id)+'" data-f="driver">'+dOpts+'</select></label>' + drvLink) + '</div></article>';
+      (o.mode === "Retrait en magasin" ? '' : Store.supabase ? '<span class="note">Affectation du livreur cloud à intégrer.</span>' : '<label>Livreur<select data-oid="'+esc(o.id)+'" data-f="driver">'+dOpts+'</select></label>' + drvLink) + '</div></article>';
   }).join("");
   return '<div class="tabs">'+chips+'</div><div class="ords">'+cards+'</div>';
 }
