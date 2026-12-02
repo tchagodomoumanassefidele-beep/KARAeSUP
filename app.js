@@ -8,7 +8,8 @@ const CONFIG = {
   dossierImages: "images/",             // photos hébergées avec le site : images/<slug>.jpg (ex. images/tomates.jpg)
   boutique: {nom:"KARASUP", lat:6.1725, lng:1.2314},   // position de départ des livraisons (exemple : centre de Lomé, à remplacer)
   frais: {actif:true, base:500, parKm:150, coef:1.3},  // estimation : base + km x tarif, distance à vol d'oiseau x coef (exemple à ajuster)
-  carteIntegree: false                  // true : affiche une carte Google intégrée (fonctionne sur votre hébergement, pas dans l'aperçu Claude)
+  carteIntegree: false,                 // true : affiche une carte Google intégrée (fonctionne sur votre hébergement, pas dans l'aperçu Claude)
+  secureOrdersRpc: false                 // activer uniquement après exécution et test des scripts SQL sécurisés
 };
 
 /* Catalogue d'exemple : adaptez noms, unités, prix et descriptions. Les photos se règlent depuis Gestion > Produits. */
@@ -136,7 +137,7 @@ const Store = {
   },
   _all(c){ return store.get("karasup-db-"+c, {}); },
   watch(c, cb){
-    if(c==="orders" && this.supabase){
+    if(c==="orders" && this.supabase && CONFIG.secureOrdersRpc){
       let active=true;
       const load=async()=>{try{const {data,error}=await this.supabase.rpc("karasup_admin_list_orders");if(error)throw error;if(active)cb((data||[]).map(o=>secureOrderToApp(o)));}catch(e){if(active)cb(null,e);}};
       load();
@@ -154,7 +155,7 @@ const Store = {
   },
   async set(c,id,data){
     data=clean(data);
-    if(c==="orders" && this.supabase){
+    if(c==="orders" && this.supabase && CONFIG.secureOrdersRpc){
       if(data.secureId && data.status){
         const {error}=await this.supabase.rpc("karasup_admin_set_order_status",{p_order_id:data.secureId,p_status:data.status,p_driver_label:data.driverName||null});
         if(error)throw error;
@@ -182,7 +183,7 @@ const Store = {
     const v=this._all(c)[id];return v?Object.assign({id},v):null;
   },
   async refreshSecureOrders(){
-    if(!this.supabase) return;
+    if(!this.supabase || !CONFIG.secureOrdersRpc) return;
     const {data,error}=await this.supabase.rpc("karasup_admin_list_orders");
     if(error)throw error;
     orders=(data||[]).map(o=>secureOrderToApp(o));
@@ -330,7 +331,7 @@ async function commit(){
   if(!session.saved){
     const o = buildOrder();
     try{
-      if(Store.supabase){
+      if(Store.supabase && CONFIG.secureOrdersRpc){
         if(o.mode !== "Retrait en magasin" || !o.items.every(i => /^p[0-9]{2}$/.test(i.id))){
           toast("La commande cloud prend provisoirement en charge le retrait en magasin et les produits KARASUP standards. La livraison et les produits des boutiques partenaires seront activés après validation serveur.");
           return false;
@@ -676,7 +677,7 @@ async function doTrack(){
   out.innerHTML = '<div class="panel">Recherche en cours...</div>';
   let t = null;
   try{
-    if(Store.supabase && code.length >= 20){
+    if(Store.supabase && CONFIG.secureOrdersRpc && code.length >= 20){
       const {data,error}=await Store.supabase.rpc("karasup_track_order",{p_tracking_code:code});
       if(error)throw error;
       t=data && data.found ? {id:code,status:data.status,mode:data.mode,driver:data.driver_label||"",ts:data.updated_at?Date.parse(data.updated_at):Date.now()} : null;
@@ -800,7 +801,7 @@ function ordersHtml(){
     f === "toutes" ? true : f === "actives" ? !["livree","annulee"].includes(o.status) : o.status === (f === "livrees" ? "livree" : "annulee"));
   const chips = [["actives","Actives"],["livrees","Livrées"],["annulees","Annulées"],["toutes","Toutes"]]
     .map(c => '<button type="button" class="chip" data-act="filter" data-f="'+c[0]+'" aria-pressed="'+(f===c[0])+'">'+c[1]+'</button>').join("");
-  if(!list.length) return '<div class="tabs">'+chips+'<button type="button" class="ghost" data-act="ordersrefresh">Actualiser</button></div><div class="empty">Aucune commande dans cette liste.<br>Les commandes envoyées depuis la boutique apparaissent ici.</div>';
+  if(!list.length) return '<div class="tabs">'+chips+(Store.supabase && CONFIG.secureOrdersRpc ? '<button type="button" class="ghost" data-act="ordersrefresh">Actualiser</button>' : '')+'</div><div class="empty">Aucune commande dans cette liste.<br>Les commandes envoyées depuis la boutique apparaissent ici.</div>';
   const cards = list.map(o => {
     const d = drivers.find(x => x.id === o.driverId);
     const dOpts = '<option value="">Non assigné</option>' + drivers.filter(x => x.active !== false || x.id === o.driverId).map(x => '<option value="'+esc(x.id)+'"'+(x.id===o.driverId?' selected':'')+'>'+esc(x.name)+'</option>').join("");
@@ -816,9 +817,9 @@ function ordersHtml(){
       '<div><span class="k">Articles</span><ul>'+(o.items||[]).map(i => '<li>'+esc(i.q)+' × '+esc(i.name)+' <span class="unit">('+esc(i.unit)+')</span></li>').join("")+'</ul>' +
       '<p style="margin-top:.4rem"><b>'+money(o.total||0)+'</b></p></div></div>' +
       '<div class="ord-f"><label>Statut<select data-oid="'+esc(o.id)+'" data-f="status">'+sOpts+'</select></label>' +
-      (o.mode === "Retrait en magasin" ? '' : Store.supabase ? '<span class="note">Affectation du livreur cloud à intégrer.</span>' : '<label>Livreur<select data-oid="'+esc(o.id)+'" data-f="driver">'+dOpts+'</select></label>' + drvLink) + '</div></article>';
+      (o.mode === "Retrait en magasin" ? '' : Store.supabase && CONFIG.secureOrdersRpc ? '<span class="note">Affectation du livreur cloud à intégrer.</span>' : '<label>Livreur<select data-oid="'+esc(o.id)+'" data-f="driver">'+dOpts+'</select></label>' + drvLink) + '</div></article>';
   }).join("");
-  return '<div class="tabs">'+chips+'<button type="button" class="ghost" data-act="ordersrefresh">Actualiser</button></div><div class="ords">'+cards+'</div>';
+  return '<div class="tabs">'+chips+(Store.supabase && CONFIG.secureOrdersRpc ? '<button type="button" class="ghost" data-act="ordersrefresh">Actualiser</button>' : '')+'</div><div class="ords">'+cards+'</div>';
 }
 function driversHtml(){
   const t0 = startOfDay();
