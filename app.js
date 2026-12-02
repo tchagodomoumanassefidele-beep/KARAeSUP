@@ -136,6 +136,12 @@ const Store = {
   },
   _all(c){ return store.get("karasup-db-"+c, {}); },
   watch(c, cb){
+    if(c==="orders" && this.supabase){
+      let active=true;
+      const load=async()=>{try{const {data,error}=await this.supabase.rpc("karasup_admin_list_orders");if(error)throw error;if(active)cb((data||[]).map(o=>secureOrderToApp(o)));}catch(e){if(active)cb(null,e);}};
+      load();
+      return ()=>{active=false;};
+    }
     if(c==="catalog" && this.supabase){
       let active=true;
       const load=async()=>{try{const {data,error}=await this.supabase.from("karasup_data").select("item_id,payload").eq("collection","catalog"); if(error)throw error; if(active)cb((data||[]).map(r=>Object.assign({id:r.item_id},r.payload)));}catch(e){if(active)cb(null,e);}};
@@ -148,6 +154,10 @@ const Store = {
   },
   async set(c,id,data){
     data=clean(data);
+    if(c==="orders" && this.supabase){
+      if(data.secureId && data.status){const {error}=await this.supabase.rpc("karasup_admin_set_order_status",{p_order_id:data.secureId,p_status:data.status,p_driver_label:data.driverName||null});if(error)throw error;return;}
+      throw new Error("Commande cloud non modifiable par cette méthode");
+    }
     if(c==="catalog" && this.supabase){
       const payload=Object.assign({},data);delete payload.id;
       const {error}=await this.supabase.from("karasup_data").upsert({collection:"catalog",item_id:id,payload,updated_at:new Date().toISOString()},{onConflict:"collection,item_id"});
@@ -164,6 +174,15 @@ const Store = {
     const v=this._all(c)[id];return v?Object.assign({id},v):null;
   }
 };
+/* Convertit le résultat du RPC admin vers le modèle de l'interface. */
+function secureOrderToApp(o){
+  const p=o.payload||{};
+  return {id:o.id,secureId:o.id,secureCloud:true,code:o.tracking_code,ts:o.created_at?Date.parse(o.created_at):Date.now(),
+    status:o.status||"nouvelle",name:p.name||"",phone:p.phone||"",mode:p.mode||"",addr:p.addr||"",
+    geo:p.geo||null,pay:p.pay||"",note:p.note||"",items:Array.isArray(p.items)?p.items:[],
+    km:null,fee:null,total:Number(p.total)||Number(p.subtotal)||0,driverId:"",driverName:"",
+    history:[],alertedAt:null};
+}
 /* ---------- État ---------- */
 let catalog = {}, orders = [], drivers = [];
 let shops = {}, approved = {}, shopItems = {}, shopUnsub = {}, tracks = {}, myJobs = [], jobsSeen = null;
@@ -296,12 +315,23 @@ async function commit(){
   if(!session.saved){
     const o = buildOrder();
     try{
-      await Store.set("orders", o.code, o);
-      await Store.set("tracking", o.code, {id:o.code,status:"nouvelle",driver:"",mode:o.mode,ts:o.ts});
-      store.set("karasup-last", o.code);
-      session.saved = true;
+      if(Store.supabase && o.mode === "Retrait en magasin" && o.items.every(i => /^p[0-9]{2}$/.test(i.id))){
+        const payload={name:o.name,phone:o.phone,mode:o.mode,addr:"",geo:null,pay:o.pay,note:o.note,items:o.items.map(i=>({id:i.id,q:i.q}))};
+        const {data,error}=await Store.supabase.rpc("karasup_submit_order",{payload});
+        if(error)throw error;
+        session.code=data.tracking_code;
+        o.code=data.tracking_code; o.id=data.tracking_code; o.total=Number(data.total)||Number(data.subtotal)||o.total; o.secureCloud=true;
+        store.set("karasup-last", o.code);
+        session.saved=true;
+      }else{
+        await Store.set("orders", o.code, o);
+        await Store.set("tracking", o.code, {id:o.code,status:"nouvelle",driver:"",mode:o.mode,ts:o.ts});
+        store.set("karasup-last", o.code);
+        session.saved = true;
+      }
     }catch(e){
-      toast("Enregistrement impossible. Vérifiez votre connexion ou réessayez.");
+      console.error(e);
+      toast("Enregistrement impossible. Vérifiez la connexion ou réessayez.");
       return false;
     }
   }
@@ -625,7 +655,13 @@ async function doTrack(){
   if(code.indexOf("KS-") !== 0) code = "KS-" + code;
   out.innerHTML = '<div class="panel">Recherche en cours...</div>';
   let t = null;
-  try{ t = await Store.get("tracking", code); }catch(e){ out.innerHTML = '<div class="panel">Le suivi n\'est pas joignable pour le moment. Réessayez ou écrivez-nous sur WhatsApp.</div>'; return; }
+  try{
+    if(Store.supabase && code.length >= 20){
+      const {data,error}=await Store.supabase.rpc("karasup_track_order",{p_tracking_code:code});
+      if(error)throw error;
+      t=data && data.found ? {id:code,status:data.status,mode:data.mode,driver:data.driver_label||"",ts:data.updated_at?Date.parse(data.updated_at):Date.now()} : null;
+    }else t = await Store.get("tracking", code);
+  }catch(e){ out.innerHTML = '<div class="panel">Le suivi n\'est pas joignable pour le moment. Réessayez ou écrivez-nous sur WhatsApp.</div>'; return; }
   const wa = "https://wa.me/" + CONFIG.whatsapp + "?text=" + encodeURIComponent("Bonjour, je voudrais des nouvelles de ma commande " + code + ".");
   if(!t){
     out.innerHTML = '<div class="panel"><b>Commande introuvable</b><p class="note">Vérifiez le code. Si vous venez de commander, patientez un instant. Le suivi en ligne n\'est disponible que pour les commandes enregistrées sur ce site.</p><p><a href="'+wa+'" target="_blank" rel="noopener">Nous écrire sur WhatsApp</a></p></div>';
