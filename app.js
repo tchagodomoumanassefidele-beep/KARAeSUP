@@ -1,5 +1,6 @@
 
 /* ---------- Réglages à modifier ---------- */
+const ADMIN_UID = "d1854de0-f71b-4d32-ba8b-6f490ed19dab";
 const CONFIG = {
   whatsapp: "22892928833",              // numéro WhatsApp qui reçoit les commandes (indicatif + numéro, sans +)
   whatsappAffiche: "+228 92 92 88 33",
@@ -859,6 +860,28 @@ function productsHtml(){
     }).join("") + '</div>';
 }
 const armed = {};
+/* ---------- Compte client : inscription et connexion ---------- */
+async function renderAccount(message=""){
+  const v=$("#view-compte");
+  if(!Store.supabase){v.innerHTML='<h1>Mon compte</h1><div class="panel"><p>La connexion nécessite Supabase. Réessayez lorsque le service sera disponible.</p></div>';return;}
+  const {data:{user}}=await Store.supabase.auth.getUser();
+  if(user){
+    let profile={};
+    try{const {data}=await Store.supabase.from("profiles").select("first_name,last_name,email,phone,residence,created_at").eq("id",user.id).maybeSingle();profile=data||{};}catch(e){}
+    v.innerHTML='<h1>Mon compte</h1><p class="lead">Vous êtes connecté.</p><div class="panel account-panel"><h2>'+esc((profile.first_name||"")+" "+(profile.last_name||""))+'</h2><p><b>Email :</b> '+esc(profile.email||user.email||"")+'</p><p><b>Téléphone :</b> '+esc(profile.phone||"Non renseigné")+'</p><p><b>Lieu de résidence :</b> '+esc(profile.residence||"Non renseigné")+'</p><button class="btn" type="button" data-act="accountlogout">Se déconnecter</button></div>'+ (message?'<p class="account-message">'+esc(message)+'</p>':'');
+  }else{
+    v.innerHTML='<h1>Mon compte KARASUP</h1><p class="lead">Créez votre compte pour retrouver votre espace client.</p><div class="account-grid"><form id="signupForm" class="panel account-form"><h2>Créer un compte</h2><label class="l" for="regFirst">Prénom</label><input id="regFirst" required autocomplete="given-name" maxlength="80"><label class="l" for="regLast">Nom</label><input id="regLast" required autocomplete="family-name" maxlength="80"><label class="l" for="regEmail">Email</label><input id="regEmail" type="email" required autocomplete="email" maxlength="254"><label class="l" for="regPhone">Téléphone</label><input id="regPhone" type="tel" required autocomplete="tel" maxlength="30"><label class="l" for="regResidence">Lieu de résidence</label><input id="regResidence" required autocomplete="address-level2" maxlength="160" placeholder="Ville, quartier"><label class="l" for="regPassword">Mot de passe</label><input id="regPassword" type="password" required minlength="10" autocomplete="new-password"><p class="note">10 caractères minimum. Utilisez un mot de passe unique.</p><button class="btn" type="submit">Créer mon compte</button><p id="signupMsg" class="account-message" role="status"></p></form><form id="signinForm" class="panel account-form"><h2>Déjà inscrit ?</h2><label class="l" for="loginEmail">Email</label><input id="loginEmail" type="email" required autocomplete="username"><label class="l" for="loginPassword">Mot de passe</label><input id="loginPassword" type="password" required autocomplete="current-password"><button class="btn" type="submit">Se connecter</button><p id="signinMsg" class="account-message" role="status"></p></form></div>';
+  }
+}
+async function loadRegisteredProfiles(){
+  const target=$("#registeredProfiles");if(!target||!staff||!Store.supabase)return;
+  target.innerHTML='<p class="note">Chargement des inscriptions…</p>';
+  const {data,error}=await Store.supabase.from("profiles").select("first_name,last_name,email,phone,residence,created_at").order("created_at",{ascending:false}).limit(100);
+  if(error){target.innerHTML='<p class="err">Impossible de charger les inscriptions. Vérifiez que le script SQL des profils a été appliqué.</p>';return;}
+  if(!data||!data.length){target.innerHTML='<p class="note">Aucune inscription pour le moment.</p>';return;}
+  target.innerHTML='<div class="table-wrap"><table class="registered-table"><thead><tr><th>Nom et prénom</th><th>Email</th><th>Téléphone</th><th>Résidence</th><th>Inscription</th></tr></thead><tbody>'+data.map(p=>'<tr><td>'+esc((p.first_name||"")+" "+(p.last_name||""))+'</td><td>'+esc(p.email||"")+'</td><td>'+esc(p.phone||"")+'</td><td>'+esc(p.residence||"")+'</td><td>'+esc(p.created_at?new Date(p.created_at).toLocaleDateString("fr-FR"):"")+'</td></tr>').join("")+'</tbody></table></div>';
+}
+
 function renderAdmin(){
   adminDirty = false;
   const v = $("#view-gestion");
@@ -879,10 +902,12 @@ function renderAdmin(){
       ? (syncErr ? 'Connexion Supabase : erreur de synchronisation du catalogue.' : 'Catalogue synchronisé via Supabase. Commandes, livreurs et suivi restent stockés localement dans ce navigateur.')
       : 'Mode local : les données sont enregistrées dans ce navigateur uniquement.') + '</p>' +
     accountPanel +
+    (Store.supabase && staff ? '<section class="panel registered-panel"><div class="registered-head"><h2>Inscriptions clients</h2><button type="button" class="ghost" data-act="profilesrefresh">Actualiser</button></div><p class="note">Informations communiquées lors de la création des comptes (100 derniers inscrits).</p><div id="registeredProfiles"></div></section>' : "") +
     '<div class="stats"><div class="stat hot"><b>'+s.nouvelles+'</b><span>Nouvelles commandes</span></div><div class="stat"><b>'+s.cours+'</b><span>En cours</span></div><div class="stat"><b>'+s.jour+'</b><span>Commandes aujourd\'hui</span></div><div class="stat"><b>'+money(s.ca)+'</b><span>Montant du jour</span></div></div>' +
     '<div class="tabs">'+tabs+'</div>' +
     (adminTab === "commandes" ? alertsHtml() + ordersHtml() : adminTab === "livreurs" ? driversHtml() : adminTab === "boutiques" ? shopsHtml() : productsHtml());
   fillNames();
+  if(Store.supabase && staff) loadRegisteredProfiles();
 }
 function scheduleAdmin(){
   if($("#view-gestion").hidden){ adminDirty = true; return; }
@@ -1183,7 +1208,7 @@ document.addEventListener("click", e => {
 });
 
 /* ---------- Navigation ---------- */
-const VIEWS = ["boutique","suivi","vendeur","livreur","gestion"];
+const VIEWS = ["boutique","suivi","compte","vendeur","livreur","gestion"];
 function route(){
   let h = (location.hash || "").slice(1);
   if(VIEWS.indexOf(h) < 0) h = "boutique";
@@ -1194,6 +1219,7 @@ function route(){
   if(h === "vendeur") renderVendor();
   if(h === "livreur") renderDriver();
   if(h === "suivi") initTrack();
+  if(h === "compte") renderAccount();
   if(h !== lastView) window.scrollTo(0,0);
   lastView = h;
 }
@@ -1223,7 +1249,9 @@ document.addEventListener("click", e => {
   else if(act === "tab"){ adminTab = b.dataset.tab; renderAdmin(); }
   else if(act === "filter"){ orderFilter = b.dataset.f; renderAdmin(); }
   else if(act === "ordersrefresh"){ Store.refreshSecureOrders().then(()=>toast("Commandes actualisées.")).catch(()=>toast("Impossible d'actualiser les commandes cloud.")); }
-  else if(act === "sblogin"){ (async()=>{const email=$("#sbEmail").value.trim(),password=$("#sbPassword").value;const {data,error}=await Store.supabase.auth.signInWithPassword({email,password});if(error){$("#sbLoginErr").textContent="Connexion refusée : vérifiez vos identifiants.";return;}staff=true;Store.uid=data.user.id;photoOk=true;$("#navAdmin").hidden=false;$("#navShop").hidden=!Store.uid;$("#navDrv").hidden=!Store.uid;if(!ordersWatching){ordersWatching=true;Store.watch("orders",(list,err)=>{if(err){ordersWatching=false;syncErr=true;return;}orders=list||[];scheduleAdmin();scheduleVendor();scheduleDriver();});}Store.watch("drivers",(list,err)=>{if(err){syncErr=true;return;}drivers=list||[];scheduleAdmin();scheduleDriver();});Store.watch("tracking",(list,err)=>{if(err)return;tracks={};(list||[]).forEach(o=>{tracks[o.id]=o;});scheduleAdmin();scheduleVendor();scheduleDriver();});renderAdmin();})();}
+  else if(act === "profilesrefresh"){ loadRegisteredProfiles(); }
+  else if(act === "accountlogout"){ Store.supabase.auth.signOut().then(()=>{renderAccount("Vous êtes déconnecté.");route();}); }
+  else if(act === "sblogin"){ (async()=>{const email=$("#sbEmail").value.trim(),password=$("#sbPassword").value;const {data,error}=await Store.supabase.auth.signInWithPassword({email,password});if(error){$("#sbLoginErr").textContent="Connexion refusée : vérifiez vos identifiants.";return;}if(data.user.id!==ADMIN_UID){await Store.supabase.auth.signOut();$("#sbLoginErr").textContent="Ce compte n’a pas les droits administrateur.";return;}staff=true;Store.uid=data.user.id;photoOk=true;$("#navAdmin").hidden=false;$("#navShop").hidden=!Store.uid;$("#navDrv").hidden=!Store.uid;if(!ordersWatching){ordersWatching=true;Store.watch("orders",(list,err)=>{if(err){ordersWatching=false;syncErr=true;return;}orders=list||[];scheduleAdmin();scheduleVendor();scheduleDriver();});}Store.watch("drivers",(list,err)=>{if(err){syncErr=true;return;}drivers=list||[];scheduleAdmin();scheduleDriver();});Store.watch("tracking",(list,err)=>{if(err)return;tracks={};(list||[]).forEach(o=>{tracks[o.id]=o;});scheduleAdmin();scheduleVendor();scheduleDriver();});renderAdmin();})();}
   else if(act === "sbreset"){ (async()=>{const email=$("#sbEmail").value.trim();if(!email){$("#sbLoginErr").textContent="Saisissez votre e-mail pour recevoir le lien.";return;}const {error}=await Store.supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin});$("#sbLoginErr").textContent=error?"Envoi impossible. Vérifiez l'adresse.":"Lien de récupération envoyé si le compte existe.";})(); }
   else if(act === "sbchangepwd"){ (async()=>{const pwd=$("#sbNewPassword").value;if(pwd.length<12){$("#sbPwdErr").textContent="Choisissez au moins 12 caractères.";return;}const {error}=await Store.supabase.auth.updateUser({password:pwd});$("#sbPwdErr").textContent=error?"Modification impossible. Réessayez.":"Mot de passe modifié.";if(!error)$("#sbNewPassword").value="";})(); }
   else if(act === "sblogout"){ Store.supabase.auth.signOut().then(()=>{staff=false;photoOk=false;Store.uid=null;renderAdmin();}); }
@@ -1252,6 +1280,21 @@ $("#orderForm").addEventListener("input", syncForm);
 $("#orderForm").addEventListener("change", syncForm);
 $("#orderForm").addEventListener("submit", e => e.preventDefault());
 $("#trackForm").addEventListener("submit", e => { e.preventDefault(); doTrack(); });
+$("#view-compte").addEventListener("submit", async e=>{
+  if(e.target.id==="signupForm"){
+    e.preventDefault();const msg=$("#signupMsg");msg.textContent="Création du compte…";
+    const firstName=$("#regFirst").value.trim(),lastName=$("#regLast").value.trim(),email=$("#regEmail").value.trim(),phone=$("#regPhone").value.trim(),residence=$("#regResidence").value.trim(),password=$("#regPassword").value;
+    if(!firstName||!lastName||!email||!phone||!residence||password.length<10){msg.textContent="Veuillez remplir tous les champs et choisir un mot de passe de 10 caractères minimum.";return;}
+    const {data,error}=await Store.supabase.auth.signUp({email,password,options:{data:{first_name:firstName,last_name:lastName,phone,residence}}});
+    if(error){msg.textContent="Inscription impossible : "+error.message;return;}
+    if(data.session){const {error:profileError}=await Store.supabase.from("profiles").upsert({id:data.user.id,first_name:firstName,last_name:lastName,email,phone,residence},{onConflict:"id"});if(profileError){msg.textContent="Compte créé, mais le profil n’a pas pu être synchronisé. Contactez l’administrateur.";return;}await renderAccount("Votre compte a été créé.");}
+    else{msg.textContent="Inscription enregistrée. Consultez votre email pour confirmer votre adresse avant de vous connecter.";}return;
+  }
+  if(e.target.id==="signinForm"){
+    e.preventDefault();const msg=$("#signinMsg");msg.textContent="Connexion…";const {error}=await Store.supabase.auth.signInWithPassword({email:$("#loginEmail").value.trim(),password:$("#loginPassword").value});
+    if(error){msg.textContent="Connexion refusée. Vérifiez votre email et votre mot de passe.";return;}await renderAccount("Connexion réussie.");
+  }
+});
 $("#waLink").addEventListener("click", async e => {
   e.preventDefault();
   if(!await commit()) return;
@@ -1272,8 +1315,8 @@ renderChips(); renderGeo(); renderAll(); route();
   await Store.init();
   if(Store.supabase){
     const {data}=await Store.supabase.auth.getSession();
-    staff=!!data.session; photoOk=staff; Store.uid=data.session?.user?.id||null;
-    Store.supabase.auth.onAuthStateChange((_event,session)=>{staff=!!session;photoOk=staff;Store.uid=session?.user?.id||null;refresh();});
+    staff=!!data.session && data.session.user.id===ADMIN_UID; photoOk=staff; Store.uid=data.session?.user?.id||null;
+    Store.supabase.auth.onAuthStateChange((_event,session)=>{staff=!!session && session.user.id===ADMIN_UID;photoOk=staff;Store.uid=session?.user?.id||null;refresh();if(location.hash==="#compte")renderAccount();});
   } else if(Store.mode === "cloud"){
     try{ userNS=await window.claude.use("user");if(userNS){staff=!!(await userNS.canEdit());Store.uid=await userNS.id();}const A=await window.claude.use("assets");photoOk=!!A;}catch(e){}
   } else { staff=false;photoOk=false;Store.uid=null; }
