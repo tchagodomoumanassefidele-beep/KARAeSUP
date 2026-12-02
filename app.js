@@ -180,6 +180,13 @@ const Store = {
   async get(c,id){
     if(c==="catalog" && this.supabase){const {data,error}=await this.supabase.from("karasup_data").select("payload").eq("collection","catalog").eq("item_id",id).maybeSingle();if(error)throw error;return data?Object.assign({id},data.payload):null;}
     const v=this._all(c)[id];return v?Object.assign({id},v):null;
+  },
+  async refreshSecureOrders(){
+    if(!this.supabase) return;
+    const {data,error}=await this.supabase.rpc("karasup_admin_list_orders");
+    if(error)throw error;
+    orders=(data||[]).map(o=>secureOrderToApp(o));
+    scheduleAdmin();scheduleVendor();scheduleDriver();
   }
 };
 /* Convertit le résultat du RPC admin vers le modèle de l'interface. */
@@ -793,7 +800,7 @@ function ordersHtml(){
     f === "toutes" ? true : f === "actives" ? !["livree","annulee"].includes(o.status) : o.status === (f === "livrees" ? "livree" : "annulee"));
   const chips = [["actives","Actives"],["livrees","Livrées"],["annulees","Annulées"],["toutes","Toutes"]]
     .map(c => '<button type="button" class="chip" data-act="filter" data-f="'+c[0]+'" aria-pressed="'+(f===c[0])+'">'+c[1]+'</button>').join("");
-  if(!list.length) return '<div class="tabs">'+chips+'</div><div class="empty">Aucune commande dans cette liste.<br>Les commandes envoyées depuis la boutique apparaissent ici.</div>';
+  if(!list.length) return '<div class="tabs">'+chips+'<button type="button" class="ghost" data-act="ordersrefresh">Actualiser</button></div><div class="empty">Aucune commande dans cette liste.<br>Les commandes envoyées depuis la boutique apparaissent ici.</div>';
   const cards = list.map(o => {
     const d = drivers.find(x => x.id === o.driverId);
     const dOpts = '<option value="">Non assigné</option>' + drivers.filter(x => x.active !== false || x.id === o.driverId).map(x => '<option value="'+esc(x.id)+'"'+(x.id===o.driverId?' selected':'')+'>'+esc(x.name)+'</option>').join("");
@@ -811,7 +818,7 @@ function ordersHtml(){
       '<div class="ord-f"><label>Statut<select data-oid="'+esc(o.id)+'" data-f="status">'+sOpts+'</select></label>' +
       (o.mode === "Retrait en magasin" ? '' : Store.supabase ? '<span class="note">Affectation du livreur cloud à intégrer.</span>' : '<label>Livreur<select data-oid="'+esc(o.id)+'" data-f="driver">'+dOpts+'</select></label>' + drvLink) + '</div></article>';
   }).join("");
-  return '<div class="tabs">'+chips+'</div><div class="ords">'+cards+'</div>';
+  return '<div class="tabs">'+chips+'<button type="button" class="ghost" data-act="ordersrefresh">Actualiser</button></div><div class="ords">'+cards+'</div>';
 }
 function driversHtml(){
   const t0 = startOfDay();
@@ -1214,6 +1221,7 @@ document.addEventListener("click", e => {
   else if(act === "track") doTrack();
   else if(act === "tab"){ adminTab = b.dataset.tab; renderAdmin(); }
   else if(act === "filter"){ orderFilter = b.dataset.f; renderAdmin(); }
+  else if(act === "ordersrefresh"){ Store.refreshSecureOrders().then(()=>toast("Commandes actualisées.")).catch(()=>toast("Impossible d'actualiser les commandes cloud.")); }
   else if(act === "sblogin"){ (async()=>{const email=$("#sbEmail").value.trim(),password=$("#sbPassword").value;const {data,error}=await Store.supabase.auth.signInWithPassword({email,password});if(error){$("#sbLoginErr").textContent="Connexion refusée : vérifiez vos identifiants.";return;}staff=true;Store.uid=data.user.id;photoOk=true;$("#navAdmin").hidden=false;$("#navShop").hidden=!Store.uid;$("#navDrv").hidden=!Store.uid;if(!ordersWatching){ordersWatching=true;Store.watch("orders",(list,err)=>{if(err){ordersWatching=false;syncErr=true;return;}orders=list||[];scheduleAdmin();scheduleVendor();scheduleDriver();});}Store.watch("drivers",(list,err)=>{if(err){syncErr=true;return;}drivers=list||[];scheduleAdmin();scheduleDriver();});Store.watch("tracking",(list,err)=>{if(err)return;tracks={};(list||[]).forEach(o=>{tracks[o.id]=o;});scheduleAdmin();scheduleVendor();scheduleDriver();});renderAdmin();})();}
   else if(act === "sbreset"){ (async()=>{const email=$("#sbEmail").value.trim();if(!email){$("#sbLoginErr").textContent="Saisissez votre e-mail pour recevoir le lien.";return;}const {error}=await Store.supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin});$("#sbLoginErr").textContent=error?"Envoi impossible. Vérifiez l'adresse.":"Lien de récupération envoyé si le compte existe.";})(); }
   else if(act === "sbchangepwd"){ (async()=>{const pwd=$("#sbNewPassword").value;if(pwd.length<12){$("#sbPwdErr").textContent="Choisissez au moins 12 caractères.";return;}const {error}=await Store.supabase.auth.updateUser({password:pwd});$("#sbPwdErr").textContent=error?"Modification impossible. Réessayez.":"Mot de passe modifié.";if(!error)$("#sbNewPassword").value="";})(); }
