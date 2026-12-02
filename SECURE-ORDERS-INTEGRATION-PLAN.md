@@ -27,3 +27,22 @@
 - Le suivi public est limité et protégé contre l'abus.
 - Aucun accès direct public à la table privée ou au suivi n'est accordé.
 - Tests réels passés; aucune confirmation de tests n'est actuellement disponible.
+
+
+## Etat de l'integration frontend (brouillon, decembre 2026)
+
+Le fichier `app.js` contient maintenant un adaptateur initial pour les RPC de commandes securisees :
+- lecture des commandes admin via `karasup_admin_list_orders`;
+- mise a jour du statut via `karasup_admin_set_order_status`;
+- envoi et suivi via `karasup_submit_order` et `karasup_track_order`;
+- bouton d'actualisation manuelle des commandes cloud.
+
+**Le commutateur `CONFIG.secureOrdersRpc` reste a `false` par securite.** Ne le passer a `true` qu'apres execution controlee des migrations/RPC SQL, seed du catalogue, test admin/non-admin et test de commande/suivi. Tant qu'il est a `false`, le site conserve son chemin de stockage existant.
+
+Limites du premier adaptateur :
+- seulement retrait en magasin et produits standards `p01` a `p30` pour l'envoi cloud;
+- commandes en livraison et produits des boutiques partenaires bloquees dans le chemin cloud (pas de fallback local silencieux);
+- affectation cloud des livreurs non integree;
+- frais de livraison non calcules par le serveur dans le RPC actuel;
+- liste admin actualisee manuellement, pas de temps reel;
+- aucun script SQL execute et aucun test navigateur confirme.
